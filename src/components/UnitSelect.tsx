@@ -1,6 +1,13 @@
 "use client";
 
-import { UNIT_GROUPS } from "@/lib/units";
+import { UNIT_GROUPS, unitName, type UnitKind } from "@/lib/units";
+import { useI18n } from "./I18nProvider";
+
+/** Group titles in the reader's language. */
+export function useUnitGroupTitle() {
+  const { t } = useI18n();
+  return (kind: UnitKind) => (kind === "mass" ? t.units.weight : kind === "volume" ? t.units.volume : t.units.count);
+}
 
 export function UnitSelect({
   value,
@@ -15,6 +22,9 @@ export function UnitSelect({
   className?: string;
   ariaLabel?: string;
 }) {
+  const { locale } = useI18n();
+  const groupTitle = useUnitGroupTitle();
+
   return (
     <select
       id={id}
@@ -24,10 +34,10 @@ export function UnitSelect({
       onChange={(e) => onChange(e.target.value)}
     >
       {UNIT_GROUPS.map((group) => (
-        <optgroup key={group.kind} label={group.title}>
+        <optgroup key={group.kind} label={groupTitle(group.kind)}>
           {group.units.map((unit) => (
             <option key={unit.id || "count"} value={unit.id}>
-              {unit.name}
+              {unitName(unit, locale)}
             </option>
           ))}
         </optgroup>

@@ -1,22 +1,27 @@
 import Link from "next/link";
+import { getI18n } from "@/lib/i18n/server";
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const { t } = await getI18n();
+
   return (
     <footer className="border-t border-line mt-24 no-print">
       <div className="shell flex flex-col gap-4 py-8 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[13px] text-muted">
-          <span className="font-display text-[15px] text-ink">Ingredient Calculator</span> — the cooking
-          math, done for you.
+          <span className="font-display text-[15px] text-ink">{t.footer.brand}</span> {t.footer.tagline}
         </p>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 text-[13px]">
           <Link href="/recipes" className="link-quiet">
-            Recipes
+            {t.footer.recipes}
+          </Link>
+          <Link href="/explore" className="link-quiet">
+            {t.footer.explore}
           </Link>
           <Link href="/convert" className="link-quiet">
-            Unit converter
+            {t.footer.converter}
           </Link>
           <Link href="/info" className="link-quiet">
-            Conversion tables
+            {t.footer.tables}
           </Link>
         </nav>
       </div>

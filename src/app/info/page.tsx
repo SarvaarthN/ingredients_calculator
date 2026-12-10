@@ -2,31 +2,34 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { convert } from "@/lib/units";
 import { formatAmount } from "@/lib/format";
+import { localizeNumbers } from "@/lib/i18n";
+import { getI18n } from "@/lib/i18n/server";
+import type { Messages } from "@/lib/i18n";
 
-export const metadata: Metadata = {
-  title: "Common conversions",
-  description:
-    "Teaspoons, tablespoons and cups in millilitres and grams, metric and imperial weights, oven temperatures, and what a cup of common ingredients weighs.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.info.metaTitle, description: t.info.metaDescription };
+}
 
-const SPOONS: [string, string, string, string][] = [
-  ["1 tsp", "⅓ tbsp", "4.93 ml", "—"],
-  ["1 tbsp", "3 tsp", "14.79 ml", "½ fl oz"],
-  ["¼ cup", "4 tbsp", "59.1 ml", "2 fl oz"],
-  ["⅓ cup", "5 tbsp + 1 tsp", "78.9 ml", "2.7 fl oz"],
-  ["½ cup", "8 tbsp", "118.3 ml", "4 fl oz"],
-  ["⅔ cup", "10 tbsp + 2 tsp", "157.7 ml", "5.3 fl oz"],
-  ["¾ cup", "12 tbsp", "177.4 ml", "6 fl oz"],
-  ["1 cup", "16 tbsp", "236.6 ml", "8 fl oz"],
-  ["1 pint", "2 cups", "473.2 ml", "16 fl oz"],
-  ["1 quart", "4 cups", "946.4 ml", "32 fl oz"],
-  ["1 gallon", "16 cups", "3.785 L", "128 fl oz"],
+/** The numeric columns; the words beside them come from the dictionary. */
+const SPOON_METRIC: [string, string][] = [
+  ["4.93 ml", "—"],
+  ["14.79 ml", "½ fl oz"],
+  ["59.1 ml", "2 fl oz"],
+  ["78.9 ml", "2.7 fl oz"],
+  ["118.3 ml", "4 fl oz"],
+  ["157.7 ml", "5.3 fl oz"],
+  ["177.4 ml", "6 fl oz"],
+  ["236.6 ml", "8 fl oz"],
+  ["473.2 ml", "16 fl oz"],
+  ["946.4 ml", "32 fl oz"],
+  ["3.785 L", "128 fl oz"],
 ];
 
-const REGIONAL: [string, string, string, string][] = [
-  ["Teaspoon", "4.93 ml", "5 ml", "5 ml"],
-  ["Tablespoon", "14.79 ml", "15 ml", "20 ml"],
-  ["Cup", "236.6 ml", "250 ml", "250 ml"],
+const REGIONAL: [string, string, string][] = [
+  ["4.93 ml", "5 ml", "5 ml"],
+  ["14.79 ml", "15 ml", "20 ml"],
+  ["236.6 ml", "250 ml", "250 ml"],
 ];
 
 const WEIGHTS: [string, string][] = [
@@ -40,22 +43,22 @@ const WEIGHTS: [string, string][] = [
   ["1 kg", "2 lb 3.3 oz"],
 ];
 
-const OVEN: [string, string, string, string][] = [
-  ["¼", "110 °C", "225 °F", "Very cool"],
-  ["½", "120 °C", "250 °F", "Very cool"],
-  ["1", "140 °C", "275 °F", "Cool"],
-  ["2", "150 °C", "300 °F", "Cool"],
-  ["3", "160 °C", "325 °F", "Warm"],
-  ["4", "180 °C", "350 °F", "Moderate"],
-  ["5", "190 °C", "375 °F", "Moderately hot"],
-  ["6", "200 °C", "400 °F", "Fairly hot"],
-  ["7", "220 °C", "425 °F", "Hot"],
-  ["8", "230 °C", "450 °F", "Very hot"],
-  ["9", "240 °C", "475 °F", "Very hot"],
+const OVEN: [string, string, string][] = [
+  ["¼", "110 °C", "225 °F"],
+  ["½", "120 °C", "250 °F"],
+  ["1", "140 °C", "275 °F"],
+  ["2", "150 °C", "300 °F"],
+  ["3", "160 °C", "325 °F"],
+  ["4", "180 °C", "350 °F"],
+  ["5", "190 °C", "375 °F"],
+  ["6", "200 °C", "400 °F"],
+  ["7", "220 °C", "425 °F"],
+  ["8", "230 °C", "450 °F"],
+  ["9", "240 °C", "475 °F"],
 ];
 
 /** Names resolved against the density table in `src/lib/units.ts`. */
-const CUP_WEIGHTS = [
+const CUP_WEIGHTS: (keyof Messages["info"]["cups"]["names"])[] = [
   "all-purpose flour",
   "bread flour",
   "whole wheat flour",
@@ -74,15 +77,6 @@ const CUP_WEIGHTS = [
   "oats",
   "chocolate chips",
   "salt",
-];
-
-const SMALL: [string, string][] = [
-  ["1 pinch", "≈ 1/16 tsp ≈ 0.3 ml"],
-  ["1 dash", "≈ 1/8 tsp ≈ 0.6 ml"],
-  ["1 stick of butter (US)", "8 tbsp = 113 g = 4 oz"],
-  ["1 large egg (shelled)", "≈ 50 g — white 30 g, yolk 18 g"],
-  ["1 garlic clove", "≈ 3–5 g"],
-  ["Juice of 1 lemon", "≈ 45 ml (3 tbsp)"],
 ];
 
 function Section({
@@ -108,42 +102,41 @@ function Section({
   );
 }
 
-export default function InfoPage() {
+export default async function InfoPage() {
+  const { t, locale } = await getI18n();
+  const i = t.info;
+  const n = (text: string) => localizeNumbers(text, locale);
+
   return (
     <div className="shell max-w-[900px] py-12 md:py-16">
       <p className="eyebrow mb-3">
-        <span className="numeral">№</span> Reference
+        <span className="numeral">№</span> {i.eyebrow}
       </p>
-      <h1 className="font-display text-[36px] leading-tight md:text-[50px]">Common conversions</h1>
+      <h1 className="font-display text-[36px] leading-tight md:text-[50px]">{i.title}</h1>
       <p className="mt-3 max-w-[580px] text-[15.5px] leading-relaxed text-ink-2">
-        The tables worth keeping on the wall. Spoon and cup measures here are US customary unless
-        stated — that is what most recipes written in cups mean.
+        {i.intro}
       </p>
 
       <hr className="rule mt-10" />
 
-      <Section
-        n="01"
-        title="Teaspoons, tablespoons, cups"
-        blurb="Volume measures, in the order you will need them."
-      >
+      <Section n="01" title={i.spoons.title} blurb={i.spoons.blurb}>
         <div className="card scroll-x">
           <table className="table">
             <thead>
               <tr>
-                <th style={{ paddingTop: 14 }}>Measure</th>
-                <th style={{ paddingTop: 14 }}>Equals</th>
-                <th style={{ paddingTop: 14 }}>Metric</th>
-                <th style={{ paddingTop: 14 }}>Fluid ounces</th>
+                <th style={{ paddingTop: 14 }}>{i.spoons.measure}</th>
+                <th style={{ paddingTop: 14 }}>{i.spoons.equals}</th>
+                <th style={{ paddingTop: 14 }}>{i.spoons.metric}</th>
+                <th style={{ paddingTop: 14 }}>{i.spoons.floz}</th>
               </tr>
             </thead>
             <tbody>
-              {SPOONS.map((row) => (
-                <tr key={row[0]}>
-                  <td className="font-medium whitespace-nowrap">{row[0]}</td>
-                  <td className="tnum text-ink-2 whitespace-nowrap">{row[1]}</td>
-                  <td className="tnum text-ink-2 whitespace-nowrap">{row[2]}</td>
-                  <td className="tnum text-muted whitespace-nowrap">{row[3]}</td>
+              {i.spoons.rows.map(([measure, equals], index) => (
+                <tr key={measure}>
+                  <td className="font-medium whitespace-nowrap">{measure}</td>
+                  <td className="tnum text-ink-2 whitespace-nowrap">{equals}</td>
+                  <td className="tnum text-ink-2 whitespace-nowrap">{n(SPOON_METRIC[index][0])}</td>
+                  <td className="tnum text-muted whitespace-nowrap">{n(SPOON_METRIC[index][1])}</td>
                 </tr>
               ))}
             </tbody>
@@ -153,55 +146,50 @@ export default function InfoPage() {
 
       <hr className="rule" />
 
-      <Section
-        n="02"
-        title="A cup is not a cup everywhere"
-        blurb="If a recipe is Australian, its tablespoon is a third bigger than an American one. Worth checking before you triple a marinade."
-      >
+      <Section n="02" title={i.regional.title} blurb={i.regional.blurb}>
         <div className="card scroll-x">
           <table className="table">
             <thead>
               <tr>
-                <th style={{ paddingTop: 14 }}>Measure</th>
-                <th style={{ paddingTop: 14 }}>US customary</th>
-                <th style={{ paddingTop: 14 }}>Metric / UK</th>
-                <th style={{ paddingTop: 14 }}>Australia</th>
+                <th style={{ paddingTop: 14 }}>{i.regional.measure}</th>
+                <th style={{ paddingTop: 14 }}>{i.regional.us}</th>
+                <th style={{ paddingTop: 14 }}>{i.regional.metricUk}</th>
+                <th style={{ paddingTop: 14 }}>{i.regional.australia}</th>
               </tr>
             </thead>
             <tbody>
-              {REGIONAL.map((row) => (
-                <tr key={row[0]}>
-                  <td className="font-medium">{row[0]}</td>
-                  <td className="tnum text-ink-2">{row[1]}</td>
-                  <td className="tnum text-ink-2">{row[2]}</td>
-                  <td className="tnum text-ink-2">{row[3]}</td>
+              {REGIONAL.map((row, index) => (
+                <tr key={index}>
+                  <td className="font-medium">{i.regional.rows[index]}</td>
+                  <td className="tnum text-ink-2">{n(row[0])}</td>
+                  <td className="tnum text-ink-2">{n(row[1])}</td>
+                  <td className="tnum text-ink-2">{n(row[2])}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="mt-3 text-[13px] text-muted">
-          The unit picker throughout the site carries the metric variants separately — look for
-          “teaspoon (metric, 5 ml)” and friends.
+          {i.regional.note}
         </p>
       </Section>
 
       <hr className="rule" />
 
-      <Section n="03" title="Weights" blurb="Metric and imperial, both directions.">
+      <Section n="03" title={i.weights.title} blurb={i.weights.blurb}>
         <div className="card scroll-x">
           <table className="table">
             <thead>
               <tr>
-                <th style={{ paddingTop: 14 }}>From</th>
-                <th style={{ paddingTop: 14 }}>To</th>
+                <th style={{ paddingTop: 14 }}>{i.weights.from}</th>
+                <th style={{ paddingTop: 14 }}>{i.weights.to}</th>
               </tr>
             </thead>
             <tbody>
               {WEIGHTS.map((row) => (
                 <tr key={row[0]}>
-                  <td className="font-medium tnum">{row[0]}</td>
-                  <td className="tnum text-ink-2">{row[1]}</td>
+                  <td className="font-medium tnum">{n(row[0])}</td>
+                  <td className="tnum text-ink-2">{n(row[1])}</td>
                 </tr>
               ))}
             </tbody>
@@ -211,24 +199,20 @@ export default function InfoPage() {
 
       <hr className="rule" />
 
-      <Section
-        n="04"
-        title="What a cup actually weighs"
-        blurb="Volume measures are only as good as how you pack them. These are the densities this site uses when converting between cups and grams — spooned and levelled, not packed, except brown sugar."
-      >
+      <Section n="04" title={i.cups.title} blurb={i.cups.blurb}>
         <div className="card scroll-x">
           <table className="table">
             <thead>
               <tr>
-                <th style={{ paddingTop: 14 }}>Ingredient</th>
+                <th style={{ paddingTop: 14 }}>{i.cups.ingredient}</th>
                 <th style={{ paddingTop: 14 }} className="text-right">
-                  1 cup
+                  {i.cups.cup}
                 </th>
                 <th style={{ paddingTop: 14 }} className="text-right">
-                  1 tbsp
+                  {i.cups.tbsp}
                 </th>
                 <th style={{ paddingTop: 14 }} className="text-right">
-                  1 tsp
+                  {i.cups.tsp}
                 </th>
               </tr>
             </thead>
@@ -239,10 +223,10 @@ export default function InfoPage() {
                 const tsp = convert(1, "tsp", "g", { ingredient: name });
                 return (
                   <tr key={name}>
-                    <td className="font-medium capitalize">{name}</td>
-                    <td className="text-right tnum text-ink-2">{formatAmount(cup, "g")} g</td>
-                    <td className="text-right tnum text-ink-2">{formatAmount(tbsp, "g")} g</td>
-                    <td className="text-right tnum text-muted">{formatAmount(tsp, "g")} g</td>
+                    <td className="font-medium">{i.cups.names[name]}</td>
+                    <td className="text-right tnum text-ink-2">{n(formatAmount(cup, "g"))} g</td>
+                    <td className="text-right tnum text-ink-2">{n(formatAmount(tbsp, "g"))} g</td>
+                    <td className="text-right tnum text-muted">{n(formatAmount(tsp, "g"))} g</td>
                   </tr>
                 );
               })}
@@ -250,36 +234,30 @@ export default function InfoPage() {
           </table>
         </div>
         <p className="mt-3 text-[13px] leading-relaxed text-muted">
-          US butter sticks are wrapped to a weight, not a volume: a stick is labelled “½ cup” but is
-          exactly 113 g, so a labelled cup of butter is 227 g rather than the 216 g its density gives.
-          Use the wrapper.
+          {i.cups.note}
         </p>
       </Section>
 
       <hr className="rule" />
 
-      <Section
-        n="05"
-        title="Oven temperatures"
-        blurb="Gas marks, Celsius and Fahrenheit. Fan ovens run hot — drop 20 °C from any conventional temperature."
-      >
+      <Section n="05" title={i.oven.title} blurb={i.oven.blurb}>
         <div className="card scroll-x">
           <table className="table">
             <thead>
               <tr>
-                <th style={{ paddingTop: 14 }}>Gas mark</th>
-                <th style={{ paddingTop: 14 }}>Conventional</th>
-                <th style={{ paddingTop: 14 }}>Fahrenheit</th>
-                <th style={{ paddingTop: 14 }}>Description</th>
+                <th style={{ paddingTop: 14 }}>{i.oven.gasMark}</th>
+                <th style={{ paddingTop: 14 }}>{i.oven.conventional}</th>
+                <th style={{ paddingTop: 14 }}>{i.oven.fahrenheit}</th>
+                <th style={{ paddingTop: 14 }}>{i.oven.description}</th>
               </tr>
             </thead>
             <tbody>
-              {OVEN.map((row) => (
+              {OVEN.map((row, index) => (
                 <tr key={row[2]}>
                   <td className="font-medium tnum">{row[0]}</td>
                   <td className="tnum text-ink-2">{row[1]}</td>
                   <td className="tnum text-ink-2">{row[2]}</td>
-                  <td className="text-muted">{row[3]}</td>
+                  <td className="text-muted">{i.oven.words[index]}</td>
                 </tr>
               ))}
             </tbody>
@@ -292,11 +270,11 @@ export default function InfoPage() {
 
       <hr className="rule" />
 
-      <Section n="06" title="Odds and ends" blurb="The measures recipes use without defining.">
+      <Section n="06" title={i.odds.title} blurb={i.odds.blurb}>
         <div className="card scroll-x">
           <table className="table">
             <tbody>
-              {SMALL.map((row) => (
+              {i.odds.rows.map((row) => (
                 <tr key={row[0]}>
                   <td className="font-medium">{row[0]}</td>
                   <td className="text-ink-2">{row[1]}</td>
@@ -309,37 +287,25 @@ export default function InfoPage() {
 
       <hr className="rule" />
 
-      <Section
-        n="07"
-        title="Baker's percentages"
-        blurb="Why the base ingredient matters."
-      >
+      <Section n="07" title={i.bakers.title} blurb={i.bakers.blurb}>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="card card-pad">
             <p className="text-[14.5px] leading-[1.7] text-ink-2">
-              In bread and pastry, every ingredient is written as a percentage of the flour, and flour
-              is always 100%. A dough at 65% hydration, 2% salt and 1% yeast means that for 1000 g of
-              flour you use 650 g water, 20 g salt and 10 g yeast.
+              {i.bakers.p1}
             </p>
             <p className="mt-3 text-[14.5px] leading-[1.7] text-ink-2">
-              It makes recipes portable between batch sizes — which is exactly what marking a{" "}
-              <strong className="text-ink">base ingredient</strong> does here.
+              {i.bakers.p2a} <strong className="text-ink">{i.bakers.p2b}</strong>
+              {locale === "de" ? "" : " "}
+              {i.bakers.p2c}
             </p>
           </div>
           <div className="card card-pad">
             <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">
-              Typical bread dough
+              {i.bakers.typical}
             </p>
             <table className="table mt-3">
               <tbody>
-                {[
-                  ["Flour", "100%"],
-                  ["Water", "60–70%"],
-                  ["Salt", "1.5–2%"],
-                  ["Fresh yeast", "1–1.5%"],
-                  ["Sugar", "0–8%"],
-                  ["Butter", "0–10%"],
-                ].map(([a, b]) => (
+                {i.bakers.rows.map(([a, b]) => (
                   <tr key={a}>
                     <td className="font-medium">{a}</td>
                     <td className="text-right tnum text-ink-2">{b}</td>
@@ -352,9 +318,9 @@ export default function InfoPage() {
       </Section>
 
       <div className="card card-pad mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-[15px] text-ink-2">Need a one-off number rather than a table?</p>
+        <p className="text-[15px] text-ink-2">{i.oneOff}</p>
         <Link href="/convert" className="btn btn-accent">
-          Open the converter
+          {i.openConverter}
         </Link>
       </div>
     </div>

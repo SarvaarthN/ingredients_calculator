@@ -42,6 +42,87 @@ plausible-looking wrong number.
 what a cup of each ingredient weighs, oven temperatures, and baker's percentages.
 `/convert` is a one-off converter.
 
+## Members only, private and public recipes
+
+Recipes are for **members**: nothing about any recipe is shown to someone who is not
+signed in (`src/middleware.ts` sends them to sign-in before the page loads; the pages
+and API check again). The converter, conversion tables and home page stay open to all.
+
+Every recipe is **private** unless its owner chooses otherwise, either in the recipe
+form ("Who can see this recipe?") or with *Make public / Make private* on the recipe
+page. Recipes saved before this existed have no `visibility` field and are treated as
+private, so nothing needed migrating.
+
+- **Private:** only the owner. Anyone else gets "not found".
+- **Public:** every signed-in member can open it, scale it and print it, and it is
+  listed on `/explore` with the owner's display name.
+- Only the owner can change who can see a recipe.
+
+### Admins
+
+An admin can **edit and delete every public recipe**, from Explore or the recipe page.
+The recipe stays its owner's (it remains in their book), and the admin cannot see,
+edit or delete anyone's private recipes, or make someone else's recipe private.
+Admins get an *Admin* badge next to their name in the header.
+
+The admin list is `ADMIN_EMAILS` (comma-separated). Without it, the default is
+`renukanarang@gmail.com` (`src/lib/admin.ts`).
+
+## Labels: cuisine and course
+
+Every recipe carries two labels, chosen from drop-downs in the recipe form (both
+required there) and guessed by Gemini for uploaded files:
+
+- **Cuisine:** Indian, Chinese, Japanese, Korean, Thai, Vietnamese, Italian, French,
+  Spanish, German, Greek, Mexican, American, British.
+- **Course:** Appetizer, Soup, Main course, Snack, Dessert, Beverage.
+
+Each cuisine also belongs to a family, worked out from the cuisine rather than stored:
+**Indian**; **Asian** for Chinese, Japanese, Korean, Thai and Vietnamese; and
+**Continental** for every other cuisine. Cards and recipe pages show it ("Italian ·
+Continental"), and the recipe lists can filter by a single cuisine, a whole family,
+or a course. Search matches label words in both languages. Recipes saved before labels
+existed simply have none until they are next edited. To add a cuisine or course, add
+its id in `src/lib/labels.ts` and its words in both dictionaries.
+
+## Languages: English and German
+
+`DE | EN` in the header switches the whole site. The choice is remembered in a `lang`
+cookie for a year; without one, a browser set to German gets German. Every word lives
+in `src/lib/i18n/en.ts` and `de.ts`. TypeScript refuses to build if the German file
+is missing anything the English one has. Server components use `getI18n()`; client
+components use `useI18n()`. Server error messages come back in the reader's language
+too, and German shows decimals with a comma and German unit abbreviations (EL, TL,
+Tasse, Prise …).
+
+### Recipes in both languages
+
+Recipes are translated too: a recipe written in English reads in German for someone
+who chose DE, and the other way round (`src/lib/translate.ts`). Gemini translates the
+words only (name, note, serving word, ingredient names and notes, steps), never the
+quantities, units or order, so scaling and printing work exactly as before.
+
+- One Gemini call per recipe gives both languages. The result is stored in Redis as
+  `tr:{recipeId}:{en|de}` with a fingerprint of the words it was made from, and reused
+  until the recipe is edited. A few kilobytes per recipe.
+- New and edited recipes are translated straight after saving (Next `after()`), so
+  they are usually ready before anyone opens them. Older recipes are translated a few
+  at a time when the recipe lists are opened, or immediately when one is opened (the
+  page shows "Translating…" and reloads itself).
+- The page says "Translated automatically from English" with a *Show original* link.
+  Editing always works on the recipe as written, never on a translation.
+- If Gemini is busy or over its free quota, the recipe is shown as written and the
+  translation is retried later (after a 90-second pause for that recipe).
+
+## Printing
+
+*Print recipe* on the recipe page prints the quantities **as currently on screen**:
+set the servings, base amount or units first, then print. The print stylesheet
+(`@media print` in `globals.css`) drops navigation and controls and prints black on
+white whatever the screen theme. It shows one quantity column when unscaled, and
+"as written" next to "scaled" when not. *Print* on a recipe card opens the recipe and
+the print dialog together.
+
 ## Uploading a recipe
 
 `/recipes/upload` takes a PDF, DOCX or DOC (up to 4 MB) and saves the recipes in it
@@ -56,6 +137,24 @@ Gemini's free tier, so heavy use can hit its rate limit; the page then asks you 
 retry shortly. Note that Google may use free-tier inputs to improve its products.
 
 Code: `src/lib/recipe-extract.ts`, `src/app/api/recipes/upload/route.ts`.
+
+## Speed and reliability
+
+- **Region.** `vercel.json` runs the server functions in `bom1` (Mumbai), the same
+  region as the Upstash database (`ap-south-1`). Every page makes a few database
+  calls, so a server on another continent adds a noticeable delay to each click.
+  If the database ever moves, change the region to match.
+- **One read per request.** `getSessionUser()` and `getRecipe()` are wrapped in React
+  `cache()`, so the header, page and metadata share one lookup.
+- **Atomic writes.** Saving, publishing and deleting a recipe update several keys in
+  one Redis `MULTI` (one round trip; all or nothing).
+- **Instant feedback.** `loading.tsx` skeletons show the moment a link is clicked;
+  `error.tsx` shows a retry page instead of a blank one.
+- **Rate limits** (`src/lib/ratelimit.ts`, counted in Redis): sign-in 10 tries per email
+  and 20 per IP per 15 minutes; sign-up 10 per IP per hour; uploads 15 per user per
+  hour, to protect the shared free Gemini allowance; recipe saves 300 per user per hour.
+- **Limits on size:** at most 200 ingredients and 100 steps per recipe.
+- Basic security headers are set in `next.config.ts`.
 
 ---
 
@@ -94,7 +193,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 | -------------------- | ------------------------------------------------------------- |
 | `npm run dev`        | Development server                                            |
 | `npm run build`      | Production build                                              |
-| `npm test`           | Unit tests for conversion, scaling and formatting (55 of them) |
+| `npm test`           | Unit tests: conversion, scaling, formatting, visibility, rate limits |
 | `npm run parse:xlsx` | Re-read `MyRecipes1.xlsx` → `src/data/seed-recipes.json`       |
 | `npm run seed`       | Push that JSON straight into Upstash for `SEED_EMAIL`          |
 
@@ -191,5 +290,9 @@ accounts exist. Every recipe read, write and delete re-checks ownership server-s
 u:email:{email}    → userId                        (SET NX — the uniqueness guard)
 u:{userId}         → { id, email, name, passwordHash, createdAt }
 u:{userId}:recipes → sorted set of recipeId, scored by updatedAt
-r:{recipeId}       → the recipe
+r:{recipeId}       → the recipe (visibility: "private" | "public"; missing = private;
+                     cuisine and course ids, optional)
+r:public           → sorted set of public recipeIds, scored by updatedAt
+tr:{recipeId}:{en|de} → the recipe's words in that language + fingerprint of the original
+rl:{rule}:{who}    → rate-limit counters, which expire on their own
 ```

@@ -1,3 +1,5 @@
+import type { Course, Cuisine } from "./labels";
+
 export interface Ingredient {
   /** Stable id, used to point at the base ingredient. */
   id: string;
@@ -11,6 +13,10 @@ export interface Ingredient {
   isBase?: boolean;
 }
 
+export type Visibility = "private" | "public";
+
+export const isPublic = (recipe: Pick<Recipe, "visibility">) => recipe.visibility === "public";
+
 export interface Recipe {
   id: string;
   userId: string;
@@ -23,6 +29,14 @@ export interface Recipe {
   ingredients: Ingredient[];
   /** The adding procedure, one entry per step. */
   steps: string[];
+  /**
+   * Who can see it. Missing means private: every recipe saved before this field
+   * existed stays private without needing a migration.
+   */
+  visibility?: Visibility;
+  /** Missing on recipes saved before labels existed. */
+  cuisine?: Cuisine;
+  course?: Course;
   createdAt: number;
   updatedAt: number;
 }
@@ -35,6 +49,6 @@ export interface User {
   createdAt: number;
 }
 
-export type SessionUser = Pick<User, "id" | "email" | "name">;
+export type SessionUser = Pick<User, "id" | "email" | "name"> & { isAdmin: boolean };
 
 export type ScaleMode = "servings" | "base" | "yield";

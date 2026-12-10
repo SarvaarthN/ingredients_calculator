@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { useI18n } from "./I18nProvider";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const ACCEPT =
@@ -11,6 +12,8 @@ const ACCEPT =
 type Saved = { id: string; name: string; ingredients: number };
 
 export function RecipeUpload() {
+  const { t } = useI18n();
+  const u = t.upload;
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -24,11 +27,11 @@ export function RecipeUpload() {
     setSaved(null);
     if (!f) return;
     if (!/\.(pdf|docx?)$/i.test(f.name)) {
-      setError("Choose a PDF or a Word document (.pdf, .docx or .doc).");
+      setError(u.wrongType);
       return;
     }
     if (f.size > MAX_BYTES) {
-      setError("That file is larger than 4 MB. Try a smaller copy.");
+      setError(u.tooBig);
       return;
     }
     setFile(f);
@@ -46,7 +49,7 @@ export function RecipeUpload() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        setError(data.error ?? "Something went wrong reading that file.");
+        setError(data.error ?? u.failed);
         setBusy(false);
         return;
       }
@@ -63,7 +66,7 @@ export function RecipeUpload() {
       setBusy(false);
       router.refresh();
     } catch {
-      setError("Could not reach the server. Check your connection.");
+      setError(t.common.networkError);
       setBusy(false);
     }
   }
@@ -87,12 +90,12 @@ export function RecipeUpload() {
         }`}
       >
         <span className="font-display text-[22px]">
-          {file ? file.name : "Drop a recipe file here"}
+          {file ? file.name : u.drop}
         </span>
         <span className="text-[14px] text-muted">
           {file
-            ? `${(file.size / 1024).toFixed(0)} KB · click to choose a different file`
-            : "or click to choose one · PDF, DOCX or DOC, up to 4 MB"}
+            ? u.chosen((file.size / 1024).toFixed(0))
+            : u.choose}
         </span>
         <input
           ref={input}
@@ -109,16 +112,14 @@ export function RecipeUpload() {
 
       {saved && (
         <div className="notice">
-          <strong>
-            {saved.length} recipes added from that file:
-          </strong>
+          <strong>{u.added(saved.length)}</strong>
           <ul className="mt-1 list-disc pl-5">
             {saved.map((r) => (
               <li key={r.id}>
                 <Link href={`/recipes/${r.id}`} className="link">
                   {r.name}
                 </Link>{" "}
-                ({r.ingredients} ingredients)
+                {u.ingredientCount(r.ingredients)}
               </li>
             ))}
           </ul>
@@ -127,9 +128,9 @@ export function RecipeUpload() {
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn btn-accent" onClick={onUpload} disabled={!file || busy}>
-          {busy ? "Reading the recipe…" : "Read and add recipe"}
+          {busy ? u.reading : u.read}
         </button>
-        {busy && <span className="text-[13.5px] text-muted">This usually takes 10–30 seconds.</span>}
+        {busy && <span className="text-[13.5px] text-muted">{u.wait}</span>}
       </div>
     </div>
   );

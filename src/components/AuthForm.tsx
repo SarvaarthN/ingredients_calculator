@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { useI18n } from "./I18nProvider";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+  const { t } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") || "/recipes";
@@ -31,7 +33,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        setError(data.error ?? "Something went wrong. Try again.");
+        setError(data.error ?? t.common.somethingWrong);
         setBusy(false);
         return;
       }
@@ -39,7 +41,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       router.replace(next);
       router.refresh();
     } catch {
-      setError("Could not reach the server. Check your connection.");
+      setError(t.common.networkError);
       setBusy(false);
     }
   }
@@ -49,14 +51,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       {isSignup && (
         <div>
           <label className="label" htmlFor="name">
-            Name
+            {t.auth.name}
           </label>
           <input
             id="name"
             className="input"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Alex"
+            placeholder={t.auth.namePlaceholder}
             autoComplete="name"
           />
         </div>
@@ -64,7 +66,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
 
       <div>
         <label className="label" htmlFor="email">
-          Email
+          {t.auth.email}
         </label>
         <input
           id="email"
@@ -80,7 +82,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
 
       <div>
         <label className="label" htmlFor="password">
-          Password
+          {t.auth.password}
         </label>
         <input
           id="password"
@@ -90,7 +92,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           className="input"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder={isSignup ? "At least 8 characters" : "••••••••"}
+          placeholder={isSignup ? t.auth.passwordHint : "••••••••"}
           autoComplete={isSignup ? "new-password" : "current-password"}
         />
       </div>
@@ -98,22 +100,22 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       {error && <p className="notice notice-error">{error}</p>}
 
       <button type="submit" className="btn btn-accent w-full" disabled={busy}>
-        {busy ? "One moment…" : isSignup ? "Create account" : "Sign in"}
+        {busy ? t.auth.oneMoment : isSignup ? t.auth.createAccount : t.auth.signIn}
       </button>
 
       <p className="text-center text-[14px] text-muted">
         {isSignup ? (
           <>
-            Already have an account?{" "}
+            {t.auth.haveAccount}{" "}
             <Link href="/login" className="link">
-              Sign in
+              {t.auth.signIn}
             </Link>
           </>
         ) : (
           <>
-            New here?{" "}
+            {t.auth.newHere}{" "}
             <Link href="/signup" className="link">
-              Create an account
+              {t.auth.createAnAccount}
             </Link>
           </>
         )}

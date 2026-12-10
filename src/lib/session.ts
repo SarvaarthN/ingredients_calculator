@@ -1,6 +1,8 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { findUserById } from "./auth";
+import { isAdminEmail } from "./admin";
 import type { SessionUser } from "./types";
 
 const COOKIE = "rc_session";
@@ -37,8 +39,12 @@ export async function destroySession(): Promise<void> {
   (await cookies()).delete(COOKIE);
 }
 
-/** The signed-in user, or `null`. Safe to call from any server component. */
-export async function getSessionUser(): Promise<SessionUser | null> {
+/**
+ * The signed-in user, or `null`. Safe to call from any server component.
+ * Cached per request: the header, the page and its metadata all ask, but the
+ * cookie is verified and the user read from the database only once.
+ */
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
 
@@ -48,8 +54,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     if (!userId) return null;
     const user = await findUserById(userId);
     if (!user) return null;
-    return { id: user.id, email: user.email, name: user.name };
+    return { id: user.id, email: user.email, name: user.name, isAdmin: isAdminEmail(user.email) };
   } catch {
     return null;
   }
-}
+});

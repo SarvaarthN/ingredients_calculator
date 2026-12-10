@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { SessionUser } from "@/lib/types";
 import { LogoutButton } from "./LogoutButton";
+import { useI18n } from "./I18nProvider";
 
 export function MobileNav({
   items,
@@ -13,21 +14,22 @@ export function MobileNav({
   items: { href: string; label: string }[];
   user: SessionUser | null;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
   useEffect(() => setOpen(false), [pathname]);
 
   return (
-    <div className="md:hidden">
+    <div className="lg:hidden">
       <button
         type="button"
         className="btn btn-outline btn-sm"
         aria-expanded={open}
-        aria-label="Menu"
+        aria-label={t.nav.menu}
         onClick={() => setOpen((v) => !v)}
       >
-        {open ? "Close" : "Menu"}
+        {open ? t.nav.close : t.nav.menu}
       </button>
 
       {open && (
@@ -41,19 +43,22 @@ export function MobileNav({
             <hr className="rule my-2" />
             {user ? (
               <div className="flex flex-col gap-2">
-                <span className="px-2 text-[13px] text-muted">{user.email}</span>
+                <span className="flex items-center gap-2 px-2 text-[13px] text-muted">
+                  {user.email}
+                  {user.isAdmin && <span className="chip chip-accent">{t.nav.admin}</span>}
+                </span>
                 <Link href="/recipes/new" className="btn btn-accent">
-                  New recipe
+                  {t.nav.newRecipe}
                 </Link>
                 <LogoutButton className="btn btn-outline" />
               </div>
             ) : (
               <div className="flex flex-col gap-2">
                 <Link href="/login" className="btn btn-outline">
-                  Sign in
+                  {t.nav.signIn}
                 </Link>
                 <Link href="/signup" className="btn btn-primary">
-                  Create account
+                  {t.nav.createAccount}
                 </Link>
               </div>
             )}

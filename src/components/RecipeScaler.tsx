@@ -2,7 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { UnitSelect } from "./UnitSelect";
-import { formatAmount, formatFactor, formatGrams, parseAmount, quantityToInput } from "@/lib/format";
+import {
+  formatAmount as baseFormatAmount,
+  formatFactor as baseFormatFactor,
+  formatGrams as baseFormatGrams,
+  parseAmount,
+  quantityToInput,
+} from "@/lib/format";
+import { localizeNumbers } from "@/lib/i18n";
 import {
   applyFactor,
   baseIngredient,
@@ -12,16 +19,25 @@ import {
   factorByYield,
   recipeTotalGrams,
 } from "@/lib/scale";
-import { BULK_UNIT_GROUPS, convert, unitLabel } from "@/lib/units";
+import { BULK_UNIT_GROUPS, convert, unitLabel as baseUnitLabel, unitName, type UnitKind } from "@/lib/units";
 import type { Recipe, ScaleMode } from "@/lib/types";
+import type { ScaleErrorCode } from "@/lib/scale";
+import { useI18n } from "./I18nProvider";
 
-const TABS: { mode: ScaleMode; n: string; title: string; sub: string }[] = [
-  { mode: "servings", n: "01", title: "By servings", sub: "How many people are you cooking for?" },
-  { mode: "base", n: "02", title: "By base ingredient", sub: "How much of it have you actually got?" },
-  { mode: "yield", n: "03", title: "By output", sub: "How much finished food do you need?" },
-];
+const MODES: ScaleMode[] = ["servings", "base", "yield"];
 
 export function RecipeScaler({ recipe }: { recipe: Recipe }) {
+  const { t, locale } = useI18n();
+  const s = t.scaler;
+  const unitLabel = (id: string) => baseUnitLabel(id, locale);
+  // Numbers in the reader's style: 1.5 in English, 1,5 in German.
+  const formatAmount = (...args: Parameters<typeof baseFormatAmount>) =>
+    localizeNumbers(baseFormatAmount(...args), locale);
+  const formatGrams = (grams: number | null) => localizeNumbers(baseFormatGrams(grams), locale);
+  const formatFactor = (factor: number) => localizeNumbers(baseFormatFactor(factor), locale);
+  const groupTitle = (kind: UnitKind) =>
+    kind === "mass" ? t.units.weight : kind === "volume" ? t.units.volume : t.units.count;
+
   const base = baseIngredient(recipe);
   const originalTotal = useMemo(() => recipeTotalGrams(recipe), [recipe]);
 
@@ -65,25 +81,35 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
     [bulkUnit, recipe],
   );
 
-  const { factor, error } = useMemo((): { factor: number | null; error?: string } => {
+  const { factor, code } = useMemo((): { factor: number | null; code?: ScaleErrorCode | "noServings" } => {
     if (mode === "servings") {
       const target = parseAmount(targetServings);
       if (target === null || target <= 0) return { factor: null };
       const f = factorByServings(recipe, target);
-      return f === null ? { factor: null, error: "This recipe has no serving count to scale from." } : { factor: f };
+      return f === null ? { factor: null, code: "noServings" } : { factor: f };
     }
 
     if (mode === "base") {
       const qty = parseAmount(baseQty);
       if (qty === null) return { factor: null };
-      return factorByBaseIngredient(recipe, baseId, qty, baseUnit);
+      const res = factorByBaseIngredient(recipe, baseId, qty, baseUnit);
+      return { factor: res.factor, code: res.code };
     }
 
     const qty = parseAmount(yieldQty);
     if (qty === null) return { factor: null };
     const res = factorByYield(recipe, qty, yieldUnit);
-    return { factor: res.factor, error: res.error };
+    return { factor: res.factor, code: res.code };
   }, [mode, targetServings, baseQty, baseUnit, baseId, yieldQty, yieldUnit, recipe]);
+
+  const baseName = recipe.ingredients.find((i) => i.id === baseId)?.name ?? "";
+  const error = !code
+    ? null
+    : code === "noFixedQty"
+      ? s.errors.noFixedQty(baseName)
+      : code === "cannotConvert"
+        ? s.errors.cannotConvert(baseName)
+        : s.errors[code];
 
   const result = useMemo(
     () => applyFactor(recipe, factor ?? 1, displayUnits),
@@ -92,6 +118,9 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
 
   const showing = factor !== null;
   const scaledServings = factor === null ? null : recipe.servings * factor;
+  // On paper, an unscaled recipe needs one quantity column, not two identical ones.
+  const unscaled = factor === null || Math.abs(factor - 1) < 1e-9;
+  const printHideOriginal = unscaled ? "print-hide" : "";
 
   function switchBaseIngredient(id: string) {
     setBaseId(id);
@@ -114,21 +143,21 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
       {/* ── Mode picker ───────────────────────────────────────────────────── */}
       <section className="no-print">
         <p className="eyebrow mb-4">
-          <span className="numeral">№</span> Scale it
+          <span className="numeral">№</span> {s.scaleIt}
         </p>
-        <div className="tabs" role="tablist" aria-label="Scaling mode">
-          {TABS.map((tab) => (
+        <div className="tabs" role="tablist" aria-label={s.modeLabel}>
+          {MODES.map((tab, i) => (
             <button
-              key={tab.mode}
+              key={tab}
               type="button"
               role="tab"
-              aria-selected={mode === tab.mode}
+              aria-selected={mode === tab}
               className="tab"
-              onClick={() => setMode(tab.mode)}
+              onClick={() => setMode(tab)}
             >
-              <span className="numeral">№{tab.n}</span>
-              <span className="tab-title">{tab.title}</span>
-              <span className="tab-sub">{tab.sub}</span>
+              <span className="numeral">№{String(i + 1).padStart(2, "0")}</span>
+              <span className="tab-title">{s.tabs[tab].title}</span>
+              <span className="tab-sub">{s.tabs[tab].sub}</span>
             </button>
           ))}
         </div>
@@ -141,7 +170,7 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
             <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
               <div>
                 <label className="label" htmlFor="target-servings">
-                  Cooking for how many {recipe.servingLabel}?
+                  {s.cookingFor(recipe.servingLabel)}
                 </label>
                 <input
                   id="target-servings"
@@ -164,16 +193,16 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
                   </button>
                 ))}
                 <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>
-                  Reset
+                  {s.reset}
                 </button>
               </div>
             </div>
             <p className="text-[13.5px] text-muted">
-              Written for{" "}
+              {s.writtenFor}{" "}
               <strong className="text-ink-2 tnum">
                 {recipe.servings} {recipe.servingLabel}
               </strong>
-              . Everything below moves in proportion.
+              {s.movesInProportion}
             </p>
           </div>
         )}
@@ -183,7 +212,7 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
             <div className="grid gap-4 sm:grid-cols-[1.4fr_100px_1fr]">
               <div>
                 <label className="label" htmlFor="base-ingredient">
-                  Base ingredient
+                  {s.baseIngredient}
                 </label>
                 <select
                   id="base-ingredient"
@@ -194,15 +223,15 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
                   {recipe.ingredients.map((ing) => (
                     <option key={ing.id} value={ing.id} disabled={ing.quantity === null}>
                       {ing.name}
-                      {ing.isBase ? " (marked base)" : ""}
-                      {ing.quantity === null ? " — no fixed quantity" : ""}
+                      {ing.isBase ? s.markedBase : ""}
+                      {ing.quantity === null ? s.noFixedQty : ""}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
                 <label className="label" htmlFor="base-qty">
-                  You have
+                  {s.youHave}
                 </label>
                 <input
                   id="base-qty"
@@ -215,7 +244,7 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
               </div>
               <div>
                 <label className="label" htmlFor="base-unit">
-                  Unit
+                  {s.unit}
                 </label>
                 <UnitSelect id="base-unit" value={baseUnit} onChange={setBaseUnit} />
               </div>
@@ -223,15 +252,15 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
             <p className="text-[13.5px] text-muted">
               {selectedBase && selectedBase.quantity !== null ? (
                 <>
-                  The recipe asks for{" "}
+                  {s.recipeAsks}{" "}
                   <strong className="text-ink-2 tnum">
                     {formatAmount(selectedBase.quantity, selectedBase.unit)}{" "}
                     {unitLabel(selectedBase.unit)}
                   </strong>{" "}
-                  of {selectedBase.name}. Enter what you actually have and everything else follows.
+                  {s.of(selectedBase.name)}
                 </>
               ) : (
-                "Pick an ingredient with a fixed quantity."
+                s.pickFixed
               )}
             </p>
           </div>
@@ -242,7 +271,7 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
             <div className="grid gap-4 sm:grid-cols-[140px_1fr_auto] sm:items-end">
               <div>
                 <label className="label" htmlFor="yield-qty">
-                  Output needed
+                  {s.outputNeeded}
                 </label>
                 <input
                   id="yield-qty"
@@ -255,30 +284,27 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
               </div>
               <div>
                 <label className="label" htmlFor="yield-unit">
-                  Unit
+                  {s.unit}
                 </label>
                 <UnitSelect id="yield-unit" value={yieldUnit} onChange={setYieldUnit} />
               </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>
-                Reset
+                {s.reset}
               </button>
             </div>
             <p className="text-[13.5px] leading-relaxed text-muted">
               {originalTotal.grams !== null ? (
                 <>
-                  As written, the ingredients add up to{" "}
+                  {s.addsUpTo}{" "}
                   <strong className="text-ink-2 tnum">{formatGrams(originalTotal.grams)}</strong>{" "}
-                  before cooking.{" "}
+                  {s.beforeCooking}{" "}
                   {originalTotal.unweighable.length > 0 && (
-                    <>
-                      {originalTotal.unweighable.join(", ")} could not be weighed and{" "}
-                      {originalTotal.unweighable.length === 1 ? "is" : "are"} left out of the total.{" "}
-                    </>
+                    <>{s.leftOut(originalTotal.unweighable.join(", "), originalTotal.unweighable.length)} </>
                   )}
-                  Losses during cooking — evaporation, trimming — are not accounted for.
+                  {s.losses}
                 </>
               ) : (
-                "This recipe has no weighable ingredients, so it cannot be scaled by output."
+                s.noWeighable
               )}
             </p>
           </div>
@@ -291,11 +317,12 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <p className="eyebrow">
-            <span className="numeral">№</span> Your quantities
+            <span className="numeral">№</span> <span className="no-print">{s.yourQuantities}</span>
+            <span className="print-only">{s.ingredients}</span>
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {showing && (
-              <span className="chip chip-accent tnum">Scale ×{formatFactor(result.factor)}</span>
+              <span className={`chip chip-accent tnum ${printHideOriginal}`}>{s.scaleChip(formatFactor(result.factor))}</span>
             )}
             {showing && scaledServings !== null && (
               <span className="chip tnum">
@@ -303,28 +330,28 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
               </span>
             )}
             {showing && result.totalGrams !== null && (
-              <span className="chip tnum">{formatGrams(result.totalGrams)} total</span>
+              <span className="chip tnum">{s.total(formatGrams(result.totalGrams))}</span>
             )}
             <label className="flex items-center gap-2 no-print">
               <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted whitespace-nowrap">
-                Show all in
+                {s.showAllIn}
               </span>
               <select
                 className="select text-[13px] py-1.5 w-[150px]"
                 value={bulkUnit}
                 onChange={(e) => applyBulkUnit(e.target.value)}
               >
-                <option value="">Original units</option>
+                <option value="">{s.originalUnits}</option>
                 {bulkUnit === "custom" && (
                   <option value="custom" disabled>
-                    Mixed
+                    {s.mixed}
                   </option>
                 )}
                 {BULK_UNIT_GROUPS.map((group) => (
-                  <optgroup key={group.kind} label={group.title}>
+                  <optgroup key={group.kind} label={groupTitle(group.kind)}>
                     {group.units.map((unit) => (
                       <option key={unit.id} value={unit.id}>
-                        {unit.name}
+                        {unitName(unit, locale)}
                       </option>
                     ))}
                   </optgroup>
@@ -336,9 +363,7 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
 
         {bulkKeptOriginal.length > 0 && (
           <p className="mb-3 text-[13px] text-muted no-print">
-            {bulkKeptOriginal.join(", ")} {bulkKeptOriginal.length === 1 ? "is" : "are"} counted
-            rather than measured, so {bulkKeptOriginal.length === 1 ? "it keeps" : "they keep"} the
-            original unit.
+            {s.keptOriginal(bulkKeptOriginal.join(", "), bulkKeptOriginal.length)}
           </p>
         )}
 
@@ -346,15 +371,22 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
           <table className="table">
             <thead>
               <tr>
-                <th style={{ paddingTop: 14 }}>Ingredient</th>
-                <th style={{ paddingTop: 14 }} className="text-right whitespace-nowrap">
-                  As written
+                <th style={{ paddingTop: 14 }}>{s.colIngredient}</th>
+                <th style={{ paddingTop: 14 }} className={`text-right whitespace-nowrap ${printHideOriginal}`}>
+                  {s.colAsWritten}
                 </th>
                 <th style={{ paddingTop: 14 }} className="text-right whitespace-nowrap">
-                  Scaled
+                  {unscaled ? (
+                    <>
+                      <span className="no-print">{s.colScaled}</span>
+                      <span className="print-only">{s.colQuantity}</span>
+                    </>
+                  ) : (
+                    s.colScaled
+                  )}
                 </th>
                 <th style={{ paddingTop: 14 }} className="no-print w-[150px]">
-                  Show in
+                  {s.colShowIn}
                 </th>
               </tr>
             </thead>
@@ -367,23 +399,23 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
                   <tr key={ing.id}>
                     <td>
                       <span className="font-medium">{ing.name}</span>
-                      {ing.isBase && <span className="chip chip-accent ml-2 align-middle">Base</span>}
+                      {ing.isBase && <span className="chip chip-accent ml-2 align-middle">{s.base}</span>}
                       {ing.note && (
                         <span className="block text-[13px] leading-snug text-muted">{ing.note}</span>
                       )}
                     </td>
 
-                    <td className="text-right tnum whitespace-nowrap text-muted">
+                    <td className={`text-right tnum whitespace-nowrap text-muted ${printHideOriginal}`}>
                       {toTaste ? "—" : `${formatAmount(ing.quantity, ing.unit)} ${unitLabel(ing.unit)}`}
                     </td>
 
                     <td className="text-right tnum whitespace-nowrap">
                       {toTaste ? (
-                        <span className="text-muted italic">as per taste</span>
+                        <span className="text-muted italic">{s.asPerTaste}</span>
                       ) : !showing ? (
                         <span className="text-muted">—</span>
                       ) : unconvertible ? (
-                        <span className="text-muted" title="These units cannot be related">
+                        <span className="text-muted" title={s.noRelation}>
                           n/a
                         </span>
                       ) : (
@@ -398,7 +430,7 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
                       {!toTaste && (
                         <UnitSelect
                           value={ing.displayUnit}
-                          ariaLabel={`Display unit for ${ing.name}`}
+                          ariaLabel={s.displayUnitFor(ing.name)}
                           className="select text-[13px] py-1.5"
                           onChange={(unit) => setRowUnit(ing.id, unit)}
                         />
@@ -413,19 +445,19 @@ export function RecipeScaler({ recipe }: { recipe: Recipe }) {
 
         {showing && result.unweighable.length > 0 && (
           <p className="mt-3 text-[13px] text-muted">
-            Total excludes {result.unweighable.join(", ")} — counted items have no weight.
+            {s.excludes(result.unweighable.join(", "))}
           </p>
         )}
 
         {mode === "yield" && showing && originalTotal.grams !== null && (
           <p className="mt-3 text-[13px] text-muted">
-            {formatGrams(originalTotal.grams)} as written →{" "}
+            {s.asWrittenArrow(formatGrams(originalTotal.grams))}{" "}
             {(() => {
               const target = parseAmount(yieldQty);
               const grams = target === null ? null : convert(target, yieldUnit, "g", { ingredient: recipe.name });
               return formatGrams(grams);
             })()}{" "}
-            requested.
+            {s.requested}
           </p>
         )}
       </section>

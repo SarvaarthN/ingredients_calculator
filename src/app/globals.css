@@ -407,6 +407,10 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
+.table th.text-right {
+  text-align: right;
+}
+
 .table td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
@@ -483,15 +487,204 @@ body {
   color: var(--ink);
 }
 
+/* ── Language switch: DE | EN ─────────────────────────────────────────── */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: opacity 0.15s;
+}
+
+.lang-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lang-option:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.lang-option[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.lang-option[aria-pressed="false"] .flag {
+  opacity: 0.55;
+}
+
+.lang-option .flag {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.lang-sep {
+  color: var(--line);
+  padding-inline: 1px;
+}
+
+/* Small "working on it" circle, e.g. while a recipe is being translated. */
+.spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+/* Cuisine and course labels on cards and recipe pages: sentence case reads better than caps. */
+.chip-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Loading skeletons
+   ────────────────────────────────────────────────────────────────────────── */
+.skeleton {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Print: a clean recipe sheet, black on white, whatever the screen theme
+   ────────────────────────────────────────────────────────────────────────── */
+.print-only {
+  display: none;
+}
+
 @media print {
-  .no-print {
+  @page {
+    margin: 16mm 14mm;
+  }
+
+  :root {
+    --paper: #fff;
+    --surface: #fff;
+    --surface-2: #fff;
+    --ink: #000;
+    --ink-2: #222;
+    --muted: #555;
+    --line: #ccc;
+    --line-strong: #999;
+    --accent: #000;
+    --accent-ink: #000;
+    --accent-soft: #fff;
+    --shadow: none;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000;
+    font-size: 11pt;
+  }
+
+  .no-print,
+  .print-hide {
     display: none !important;
   }
-  body {
-    background: #fff;
+  .print-only {
+    display: block;
   }
+  span.print-only {
+    display: inline;
+  }
+
+  main {
+    padding: 0;
+  }
+  .shell,
+  .print-page {
+    max-width: none;
+    padding: 0 !important;
+  }
+  .print-page > header {
+    margin-top: 0;
+    margin-bottom: 6mm;
+  }
+  .print-page h1 {
+    font-size: 26pt;
+  }
+
+  /* Ingredients, then the method, full width. */
+  .print-stack {
+    display: block !important;
+  }
+  .print-stack > * + * {
+    margin-top: 8mm;
+  }
+
   .card {
-    border-color: #ddd;
+    border: none;
+    box-shadow: none;
+    background: none;
+  }
+  .scroll-x {
+    overflow: visible;
+  }
+  .table {
+    width: 100%;
+    font-size: 11pt;
+  }
+  .table th,
+  .table td {
+    padding: 5px 8px 5px 0;
+    border-color: #ccc;
+  }
+  .table tr,
+  .print-steps li {
     break-inside: avoid;
+  }
+  .chip {
+    border: 1px solid #999;
+    background: none;
+    color: #000;
+  }
+  .eyebrow {
+    color: #000;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
   }
 }

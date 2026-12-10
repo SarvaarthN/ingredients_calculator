@@ -2,19 +2,26 @@
 
 import { useMemo, useState } from "react";
 import { UnitSelect } from "./UnitSelect";
-import { formatAmount, parseAmount } from "@/lib/format";
-import { convert, densityFor, getUnit, unitLabel } from "@/lib/units";
+import { formatAmount as baseFormatAmount, parseAmount } from "@/lib/format";
+import { localizeNumbers } from "@/lib/i18n";
+import { convert, densityFor, getUnit, unitLabel as baseUnitLabel } from "@/lib/units";
+import { useI18n } from "./I18nProvider";
 
-const QUICK: { label: string; from: string; to: string }[] = [
-  { label: "tsp → ml", from: "tsp", to: "ml" },
-  { label: "tbsp → ml", from: "tbsp", to: "ml" },
-  { label: "cup → ml", from: "cup", to: "ml" },
-  { label: "oz → g", from: "oz", to: "g" },
-  { label: "lb → g", from: "lb", to: "g" },
-  { label: "cup → g", from: "cup", to: "g" },
+const QUICK: { from: string; to: string }[] = [
+  { from: "tsp", to: "ml" },
+  { from: "tbsp", to: "ml" },
+  { from: "cup", to: "ml" },
+  { from: "oz", to: "g" },
+  { from: "lb", to: "g" },
+  { from: "cup", to: "g" },
 ];
 
 export function UnitConverter() {
+  const { t, locale } = useI18n();
+  const c = t.converter;
+  const unitLabel = (id: string) => baseUnitLabel(id, locale);
+  const formatAmount = (...args: Parameters<typeof baseFormatAmount>) =>
+    localizeNumbers(baseFormatAmount(...args), locale);
   const [amount, setAmount] = useState("1");
   const [from, setFrom] = useState("cup");
   const [to, setTo] = useState("g");
@@ -42,7 +49,7 @@ export function UnitConverter() {
         <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto_1fr] sm:items-end">
           <div>
             <label className="label" htmlFor="conv-amount">
-              Amount
+              {c.amount}
             </label>
             <input
               id="conv-amount"
@@ -56,7 +63,7 @@ export function UnitConverter() {
 
           <div>
             <label className="label" htmlFor="conv-from">
-              From
+              {c.from}
             </label>
             <UnitSelect id="conv-from" value={from} onChange={setFrom} />
           </div>
@@ -65,15 +72,15 @@ export function UnitConverter() {
             type="button"
             className="btn btn-outline btn-sm mb-0.5"
             onClick={swap}
-            aria-label="Swap units"
-            title="Swap"
+            aria-label={c.swap}
+            title={c.swap}
           >
             ⇄
           </button>
 
           <div>
             <label className="label" htmlFor="conv-to">
-              To
+              {c.to}
             </label>
             <UnitSelect id="conv-to" value={to} onChange={setTo} />
           </div>
@@ -82,30 +89,24 @@ export function UnitConverter() {
         {crossesKinds && (
           <div className="mt-4">
             <label className="label" htmlFor="conv-ingredient">
-              Ingredient{" "}
-              <span className="normal-case font-normal tracking-normal">
-                (weight ↔ volume needs a density)
-              </span>
+              {c.ingredient}{" "}
+              <span className="normal-case font-normal tracking-normal">{c.densityNote}</span>
             </label>
             <input
               id="conv-ingredient"
               className="input"
               value={ingredient}
               onChange={(e) => setIngredient(e.target.value)}
-              placeholder="flour, sugar, butter, milk…"
+              placeholder={c.ingredientPlaceholder}
               list="density-ingredients"
             />
             <datalist id="density-ingredients">
-              {["flour", "sugar", "brown sugar", "icing sugar", "butter", "milk", "water", "oil", "honey", "cocoa", "salt", "rice"].map(
-                (name) => (
-                  <option key={name} value={name} />
-                ),
-              )}
+              {c.suggestions.map((name) => (
+                <option key={name} value={name} />
+              ))}
             </datalist>
             <p className="mt-2 text-[13px] text-muted">
-              {density.matched
-                ? `Using ${density.matched} at ${density.value} g/ml.`
-                : "No match — assuming water at 1.00 g/ml. Type an ingredient for a better answer."}
+              {density.matched ? c.using(density.matched, density.value) : c.noMatch}
             </p>
           </div>
         )}
@@ -114,8 +115,8 @@ export function UnitConverter() {
           {result === null ? (
             <p className="text-[15px] text-muted">
               {parsed === null
-                ? "Enter an amount — decimals and fractions like 1 1/2 both work."
-                : `${unitLabel(from) || "counts"} and ${unitLabel(to) || "counts"} cannot be converted into each other.`}
+                ? c.enterAmount
+                : c.cannot(unitLabel(from) || c.counts, unitLabel(to) || c.counts)}
             </p>
           ) : (
             <p className="font-display text-[30px] leading-tight tnum md:text-[38px]">
@@ -132,7 +133,7 @@ export function UnitConverter() {
       <div className="flex flex-wrap gap-2">
         {QUICK.map((q) => (
           <button
-            key={q.label}
+            key={`${q.from}-${q.to}`}
             type="button"
             className="btn btn-outline btn-sm"
             onClick={() => {
@@ -140,7 +141,7 @@ export function UnitConverter() {
               setTo(q.to);
             }}
           >
-            {q.label}
+            {unitLabel(q.from)} → {unitLabel(q.to)}
           </button>
         ))}
       </div>

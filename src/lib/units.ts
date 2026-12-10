@@ -19,18 +19,18 @@ export interface UnitDef {
  */
 export const UNITS: UnitDef[] = [
   // ── mass ──────────────────────────────────────────────────────────────────
-  { id: "g", label: "g", name: "gram", kind: "mass", factor: 1, aliases: ["gm", "gms", "gram", "grams", "gr"] },
-  { id: "kg", label: "kg", name: "kilogram", kind: "mass", factor: 1000, aliases: ["kilo", "kilos", "kilogram", "kilograms"] },
+  { id: "g", label: "g", name: "gram", kind: "mass", factor: 1, aliases: ["gm", "gms", "gram", "grams", "gr", "gramm"] },
+  { id: "kg", label: "kg", name: "kilogram", kind: "mass", factor: 1000, aliases: ["kilo", "kilos", "kilogram", "kilograms", "kilogramm"] },
   { id: "mg", label: "mg", name: "milligram", kind: "mass", factor: 0.001, aliases: ["milligram", "milligrams"] },
   { id: "oz", label: "oz", name: "ounce", kind: "mass", factor: 28.349523125, aliases: ["ounce", "ounces"] },
-  { id: "lb", label: "lb", name: "pound", kind: "mass", factor: 453.59237, aliases: ["lbs", "pound", "pounds", "#"] },
+  { id: "lb", label: "lb", name: "pound", kind: "mass", factor: 453.59237, aliases: ["lbs", "pound", "pounds", "#", "pfund"] },
 
   // ── volume ────────────────────────────────────────────────────────────────
   { id: "ml", label: "ml", name: "millilitre", kind: "volume", factor: 1, aliases: ["milliliter", "millilitre", "milliliters", "cc"] },
   { id: "l", label: "L", name: "litre", kind: "volume", factor: 1000, aliases: ["lt", "ltr", "liter", "litre", "liters", "litres"] },
-  { id: "tsp", label: "tsp", name: "teaspoon (US)", kind: "volume", factor: 4.92892159375, aliases: ["t", "teaspoon", "teaspoons", "tsps"] },
-  { id: "tbsp", label: "tbsp", name: "tablespoon (US)", kind: "volume", factor: 14.78676478125, aliases: ["tbs", "tbl", "tablespoon", "tablespoons"] },
-  { id: "cup", label: "cup", name: "cup (US)", kind: "volume", factor: 236.5882365, aliases: ["cups", "c"] },
+  { id: "tsp", label: "tsp", name: "teaspoon (US)", kind: "volume", factor: 4.92892159375, aliases: ["t", "teaspoon", "teaspoons", "tsps", "tl", "teelöffel"] },
+  { id: "tbsp", label: "tbsp", name: "tablespoon (US)", kind: "volume", factor: 14.78676478125, aliases: ["tbs", "tbl", "tablespoon", "tablespoons", "el", "esslöffel"] },
+  { id: "cup", label: "cup", name: "cup (US)", kind: "volume", factor: 236.5882365, aliases: ["cups", "c", "tasse", "tassen"] },
   { id: "floz", label: "fl oz", name: "fluid ounce (US)", kind: "volume", factor: 29.5735295625, aliases: ["fluid ounce", "fluid ounces", "fl. oz."] },
   { id: "pt", label: "pt", name: "pint (US)", kind: "volume", factor: 473.176473, aliases: ["pint", "pints"] },
   { id: "qt", label: "qt", name: "quart (US)", kind: "volume", factor: 946.352946, aliases: ["quart", "quarts"] },
@@ -41,13 +41,13 @@ export const UNITS: UnitDef[] = [
 
   // ── count ─────────────────────────────────────────────────────────────────
   { id: "", label: "", name: "(no unit / count)", kind: "count", factor: 1, aliases: ["count", "nos", "no", "qty"] },
-  { id: "piece", label: "pc", name: "piece", kind: "count", factor: 1, aliases: ["pieces", "pc", "pcs", "each"] },
-  { id: "pinch", label: "pinch", name: "pinch", kind: "count", factor: 1, aliases: ["pinches"] },
-  { id: "dash", label: "dash", name: "dash", kind: "count", factor: 1, aliases: ["dashes"] },
-  { id: "clove", label: "clove", name: "clove", kind: "count", factor: 1, aliases: ["cloves"] },
-  { id: "sprig", label: "sprig", name: "sprig", kind: "count", factor: 1, aliases: ["sprigs"] },
-  { id: "leaf", label: "leaf", name: "leaf", kind: "count", factor: 1, aliases: ["leaves"] },
-  { id: "stalk", label: "stalk", name: "stalk", kind: "count", factor: 1, aliases: ["stalks"] },
+  { id: "piece", label: "pc", name: "piece", kind: "count", factor: 1, aliases: ["pieces", "pc", "pcs", "each", "stück", "stk"] },
+  { id: "pinch", label: "pinch", name: "pinch", kind: "count", factor: 1, aliases: ["pinches", "prise", "prisen"] },
+  { id: "dash", label: "dash", name: "dash", kind: "count", factor: 1, aliases: ["dashes", "spritzer"] },
+  { id: "clove", label: "clove", name: "clove", kind: "count", factor: 1, aliases: ["cloves", "zehe", "zehen"] },
+  { id: "sprig", label: "sprig", name: "sprig", kind: "count", factor: 1, aliases: ["sprigs", "zweig", "zweige"] },
+  { id: "leaf", label: "leaf", name: "leaf", kind: "count", factor: 1, aliases: ["leaves", "blatt", "blätter"] },
+  { id: "stalk", label: "stalk", name: "stalk", kind: "count", factor: 1, aliases: ["stalks", "stange", "stangen"] },
 ];
 
 const UNIT_BY_ID = new Map(UNITS.map((u) => [u.id, u]));
@@ -75,8 +75,45 @@ export function normalizeUnit(raw: string | undefined | null): string {
   return UNIT_BY_ALIAS.get(key)?.id ?? "";
 }
 
-export function unitLabel(id: string | undefined | null): string {
-  return getUnit(id)?.label ?? (id ?? "");
+/** German short forms and picker names. Units missing here read the same in both languages. */
+const GERMAN: Record<string, { label?: string; name: string }> = {
+  g: { name: "Gramm" },
+  kg: { name: "Kilogramm" },
+  mg: { name: "Milligramm" },
+  oz: { name: "Unze" },
+  lb: { name: "Pfund (US)" },
+  ml: { name: "Milliliter" },
+  l: { name: "Liter" },
+  tsp: { label: "TL", name: "Teelöffel (US)" },
+  tbsp: { label: "EL", name: "Esslöffel (US)" },
+  cup: { label: "Tasse", name: "Tasse (US)" },
+  floz: { name: "Flüssigunze (US)" },
+  pt: { name: "Pint (US)" },
+  qt: { name: "Quart (US)" },
+  gal: { name: "Gallone (US)" },
+  tsp_m: { label: "TL (m)", name: "Teelöffel (metrisch, 5 ml)" },
+  tbsp_m: { label: "EL (m)", name: "Esslöffel (metrisch, 15 ml)" },
+  cup_m: { label: "Tasse (m)", name: "Tasse (metrisch, 250 ml)" },
+  "": { name: "(ohne Einheit / Anzahl)" },
+  piece: { label: "Stk.", name: "Stück" },
+  pinch: { label: "Prise", name: "Prise" },
+  dash: { label: "Spritzer", name: "Spritzer" },
+  clove: { label: "Zehe", name: "Zehe" },
+  sprig: { label: "Zweig", name: "Zweig" },
+  leaf: { label: "Blatt", name: "Blatt" },
+  stalk: { label: "Stange", name: "Stange" },
+};
+
+/** Short form shown after a number, in the reader's language. */
+export function unitLabel(id: string | undefined | null, locale: "en" | "de" = "en"): string {
+  const unit = getUnit(id);
+  if (!unit) return id ?? "";
+  return (locale === "de" && GERMAN[unit.id]?.label) || unit.label;
+}
+
+/** Long form used in unit pickers, in the reader's language. */
+export function unitName(unit: UnitDef, locale: "en" | "de" = "en"): string {
+  return (locale === "de" && GERMAN[unit.id]?.name) || unit.name;
 }
 
 export function unitKind(id: string | undefined | null): UnitKind {
@@ -140,6 +177,39 @@ export const DENSITIES: Record<string, number> = {
   walnuts: 0.5,
   almonds: 0.6,
   cashews: 0.6,
+  // German names, so weight ↔ volume works for recipes written in German too.
+  wasser: 1.0,
+  milch: 1.03,
+  buttermilch: 1.03,
+  sahne: 0.994,
+  joghurt: 1.03,
+  quark: 1.03,
+  eier: 1.03,
+  eigelb: 1.03,
+  eiweiß: 1.03,
+  honig: 1.42,
+  ahornsirup: 1.32,
+  öl: 0.918,
+  olivenöl: 0.918,
+  mehl: 0.53,
+  weizenmehl: 0.53,
+  vollkornmehl: 0.56,
+  grieß: 0.68,
+  speisestärke: 0.54,
+  kakao: 0.42,
+  kakaopulver: 0.42,
+  backpulver: 0.9,
+  natron: 0.92,
+  zucker: 0.845,
+  "brauner zucker": 0.93,
+  puderzucker: 0.53,
+  salz: 1.217,
+  hefe: 0.65,
+  reis: 0.85,
+  haferflocken: 0.4,
+  schokolade: 0.7,
+  nüsse: 0.55,
+  mandeln: 0.6,
 };
 
 const DENSITY_KEYS = Object.keys(DENSITIES).sort((a, b) => b.length - a.length);

@@ -15,9 +15,22 @@ export interface Store {
   del(key: string): Promise<void>;
   zadd(key: string, score: number, member: string): Promise<void>;
   zrem(key: string, member: string): Promise<void>;
-  /** Members ordered by score, highest first. */
-  zrangeDesc(key: string): Promise<string[]>;
+  /** Members ordered by score, highest first (at most `limit` of them). */
+  zrangeDesc(key: string, limit?: number): Promise<string[]>;
+  /** Apply several writes together: all of them land, or none do (one round trip). */
+  write(ops: WriteOp[]): Promise<void>;
+  /**
+   * Increment a counter that disappears `ttlSeconds` after it was first created.
+   * Used for rate limiting; returns the new count.
+   */
+  hit(key: string, ttlSeconds: number): Promise<number>;
 }
+
+export type WriteOp =
+  | { op: "set"; key: string; value: unknown }
+  | { op: "del"; key: string }
+  | { op: "zadd"; key: string; score: number; member: string }
+  | { op: "zrem"; key: string; member: string };
 
 class UpstashStore implements Store {
   constructor(private redis: Redis) {}
@@ -45,14 +58,35 @@ class UpstashStore implements Store {
   async zrem(key: string, member: string) {
     await this.redis.zrem(key, member);
   }
-  async zrangeDesc(key: string) {
-    return (await this.redis.zrange<string[]>(key, 0, -1, { rev: true })) ?? [];
+  async zrangeDesc(key: string, limit?: number) {
+    const stop = limit && limit > 0 ? limit - 1 : -1;
+    return (await this.redis.zrange<string[]>(key, 0, stop, { rev: true })) ?? [];
+  }
+  async write(ops: WriteOp[]) {
+    if (ops.length === 0) return;
+    const tx = this.redis.multi();
+    for (const o of ops) {
+      if (o.op === "set") tx.set(o.key, o.value as never);
+      else if (o.op === "del") tx.del(o.key);
+      else if (o.op === "zadd") tx.zadd(o.key, { score: o.score, member: o.member });
+      else tx.zrem(o.key, o.member);
+    }
+    await tx.exec();
+  }
+  async hit(key: string, ttlSeconds: number) {
+    // SET NX EX starts the window; INCR keeps its expiry. Both in one atomic request.
+    const tx = this.redis.multi();
+    tx.set(key, 0, { nx: true, ex: ttlSeconds });
+    tx.incr(key);
+    const [, count] = await tx.exec<[unknown, number]>();
+    return count;
   }
 }
 
 type MemoryGlobal = {
   kv: Map<string, unknown>;
   z: Map<string, Map<string, number>>;
+  counters: Map<string, { count: number; expires: number }>;
 };
 
 const memoryGlobal = globalThis as unknown as { __recipeMemoryStore?: MemoryGlobal };
@@ -61,7 +95,8 @@ class MemoryStore implements Store {
   private data: MemoryGlobal;
 
   constructor() {
-    this.data = memoryGlobal.__recipeMemoryStore ??= { kv: new Map(), z: new Map() };
+    this.data = memoryGlobal.__recipeMemoryStore ??= { kv: new Map(), z: new Map(), counters: new Map() };
+    this.data.counters ??= new Map();
   }
 
   async get<T>(key: string) {
@@ -89,10 +124,29 @@ class MemoryStore implements Store {
   async zrem(key: string, member: string) {
     this.data.z.get(key)?.delete(member);
   }
-  async zrangeDesc(key: string) {
+  async zrangeDesc(key: string, limit?: number) {
     const set = this.data.z.get(key);
     if (!set) return [];
-    return [...set.entries()].sort((a, b) => b[1] - a[1]).map(([m]) => m);
+    const ordered = [...set.entries()].sort((a, b) => b[1] - a[1]).map(([m]) => m);
+    return limit && limit > 0 ? ordered.slice(0, limit) : ordered;
+  }
+  async write(ops: WriteOp[]) {
+    for (const o of ops) {
+      if (o.op === "set") await this.set(o.key, o.value);
+      else if (o.op === "del") await this.del(o.key);
+      else if (o.op === "zadd") await this.zadd(o.key, o.score, o.member);
+      else await this.zrem(o.key, o.member);
+    }
+  }
+  async hit(key: string, ttlSeconds: number) {
+    const now = Date.now();
+    const current = this.data.counters.get(key);
+    if (!current || current.expires <= now) {
+      this.data.counters.set(key, { count: 1, expires: now + ttlSeconds * 1000 });
+      return 1;
+    }
+    current.count += 1;
+    return current.count;
   }
 }
 
@@ -129,4 +183,11 @@ export const keys = {
   user: (id: string) => `u:${id}`,
   userRecipes: (id: string) => `u:${id}:recipes`,
   recipe: (id: string) => `r:${id}`,
+  /** Sorted set of every public recipe id, scored by updatedAt. */
+  publicRecipes: () => "r:public",
+  rateLimit: (bucket: string, id: string) => `rl:${bucket}:${id}`,
+  /** A recipe's words in one language ("en" / "de"), made by Gemini. */
+  translation: (recipeId: string, locale: string) => `tr:${recipeId}:${locale}`,
+  /** Short-lived marker so two visitors do not translate the same recipe at once. */
+  translationLock: (recipeId: string) => `trlock:${recipeId}`,
 };

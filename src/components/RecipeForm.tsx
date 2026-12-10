@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { UnitSelect } from "./UnitSelect";
 import { parseAmount, quantityToInput } from "@/lib/format";
-import type { Recipe } from "@/lib/types";
+import type { Recipe, Visibility } from "@/lib/types";
+import { COURSES, CUISINES_BY_GROUP, isCourse, isCuisine, type Course, type Cuisine } from "@/lib/labels";
+import { useI18n } from "./I18nProvider";
 
 interface Row {
   key: string;
@@ -34,14 +36,24 @@ function rowsFrom(recipe: Recipe): Row[] {
   }));
 }
 
-export function RecipeForm({ recipe }: { recipe?: Recipe }) {
+export function RecipeForm({
+  recipe,
+  adminEditingFor,
+}: {
+  recipe?: Recipe;
+  /** Set when an admin edits someone else's public recipe: the owner's name. Visibility stays theirs. */
+  adminEditingFor?: string;
+}) {
+  const { t } = useI18n();
+  const f = t.form;
   const router = useRouter();
   const editing = Boolean(recipe);
+  const canChangeVisibility = adminEditingFor === undefined;
 
   const [name, setName] = useState(recipe?.name ?? "");
   const [description, setDescription] = useState(recipe?.description ?? "");
   const [servings, setServings] = useState(recipe ? String(recipe.servings) : "4");
-  const [servingLabel, setServingLabel] = useState(recipe?.servingLabel ?? "people");
+  const [servingLabel, setServingLabel] = useState(recipe?.servingLabel ?? f.defaultServingLabel);
   const [rows, setRows] = useState<Row[]>(() =>
     recipe ? rowsFrom(recipe) : [emptyRow(), emptyRow(), emptyRow()],
   );
@@ -49,6 +61,9 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
   const [steps, setSteps] = useState<string[]>(() =>
     recipe && recipe.steps.length > 0 ? [...recipe.steps] : [""],
   );
+  const [visibility, setVisibility] = useState<Visibility>(recipe?.visibility ?? "private");
+  const [cuisine, setCuisine] = useState<Cuisine | "">(recipe?.cuisine ?? "");
+  const [course, setCourse] = useState<Course | "">(recipe?.course ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -105,13 +120,13 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
 
     const filled = rows.filter((r) => r.name.trim());
     if (filled.length === 0) {
-      setError("Add at least one ingredient.");
+      setError(f.errNoIngredient);
       return;
     }
 
     const servingsValue = parseAmount(servings);
     if (servingsValue === null || servingsValue <= 0) {
-      setError("Say how many this recipe is written for — a number greater than zero.");
+      setError(f.errServings);
       return;
     }
 
@@ -119,7 +134,7 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
       name: name.trim(),
       description: description.trim(),
       servings: servingsValue,
-      servingLabel: servingLabel.trim() || "people",
+      servingLabel: servingLabel.trim() || f.defaultServingLabel,
       ingredients: filled.map((r) => ({
         id: r.id,
         name: r.name.trim(),
@@ -129,29 +144,42 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
         isBase: r.key === resolvedBaseKey,
       })),
       steps: steps.map((s) => s.trim()).filter(Boolean),
+      ...(canChangeVisibility ? { visibility } : {}),
+      cuisine: isCuisine(cuisine) ? cuisine : undefined,
+      course: isCourse(course) ? course : undefined,
     };
 
     if (!payload.name) {
-      setError("Give the recipe a name.");
+      setError(f.errName);
+      return;
+    }
+
+    if (!payload.cuisine || !payload.course) {
+      setError(f.errLabels);
       return;
     }
 
     setBusy(true);
-    const res = await fetch(editing ? `/api/recipes/${recipe!.id}` : "/api/recipes", {
-      method: editing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
+    try {
+      const res = await fetch(editing ? `/api/recipes/${recipe!.id}` : "/api/recipes", {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
 
-    if (!res.ok) {
-      setError(data.error ?? "Could not save the recipe.");
+      if (!res.ok) {
+        setError(data.error ?? f.errSave);
+        setBusy(false);
+        return;
+      }
+
+      router.push(`/recipes/${data.recipe.id}`);
+      router.refresh();
+    } catch {
+      setError(t.common.networkError);
       setBusy(false);
-      return;
     }
-
-    router.push(`/recipes/${data.recipe.id}`);
-    router.refresh();
   }
 
   return (
@@ -159,40 +187,40 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
       {/* ── The recipe itself ─────────────────────────────────────────────── */}
       <section className="card card-pad">
         <p className="eyebrow mb-4">
-          <span className="numeral">№01</span> The recipe
+          <span className="numeral">№01</span> {f.sectionRecipe}
         </p>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="label" htmlFor="recipe-name">
-              Name
+              {f.name}
             </label>
             <input
               id="recipe-name"
               className="input"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Laadi Paav"
+              placeholder={f.namePlaceholder}
               required
             />
           </div>
 
           <div className="sm:col-span-2">
             <label className="label" htmlFor="recipe-description">
-              Note <span className="normal-case font-normal tracking-normal">(optional)</span>
+              {f.note} <span className="normal-case font-normal tracking-normal">{f.optional}</span>
             </label>
             <input
               id="recipe-description"
               className="input"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Soft dinner rolls, baker's percentages against flour"
+              placeholder={f.notePlaceholder}
             />
           </div>
 
           <div>
             <label className="label" htmlFor="recipe-servings">
-              These quantities feed
+              {f.feeds}
             </label>
             <input
               id="recipe-servings"
@@ -207,48 +235,128 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
 
           <div>
             <label className="label" htmlFor="recipe-serving-label">
-              Counted in
+              {f.countedIn}
             </label>
             <input
               id="recipe-serving-label"
               className="input"
               value={servingLabel}
               onChange={(e) => setServingLabel(e.target.value)}
-              placeholder="people"
+              placeholder={f.defaultServingLabel}
               list="serving-labels"
             />
             <datalist id="serving-labels">
-              <option value="people" />
-              <option value="servings" />
-              <option value="portions" />
-              <option value="pieces" />
-              <option value="buns" />
-              <option value="slices" />
+              {f.servingLabels.map((label) => (
+                <option key={label} value={label} />
+              ))}
             </datalist>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="recipe-cuisine">
+              {t.labels.cuisine}
+            </label>
+            <select
+              id="recipe-cuisine"
+              className="select w-full"
+              value={cuisine}
+              onChange={(e) => setCuisine(e.target.value as Cuisine | "")}
+              required
+            >
+              <option value="" disabled>
+                {t.labels.chooseCuisine}
+              </option>
+              {CUISINES_BY_GROUP.map(({ group, cuisines }) => (
+                <optgroup key={group} label={t.labels.groups[group]}>
+                  {cuisines.map((c) => (
+                    <option key={c} value={c}>
+                      {t.labels.cuisines[c]}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="recipe-course">
+              {t.labels.course}
+            </label>
+            <select
+              id="recipe-course"
+              className="select w-full"
+              value={course}
+              onChange={(e) => setCourse(e.target.value as Course | "")}
+              required
+            >
+              <option value="" disabled>
+                {t.labels.chooseCourse}
+              </option>
+              {COURSES.map((c) => (
+                <option key={c} value={c}>
+                  {t.labels.courses[c]}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
         <p className="mt-3 text-[13px] leading-relaxed text-muted">
-          This is the anchor for scaling by headcount — “written for {servings || "…"}{" "}
-          {servingLabel || "people"}”.
+          {f.anchorHint(servings || "…", servingLabel || f.defaultServingLabel)}
         </p>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{t.labels.groupHint}</p>
+
+        {!canChangeVisibility ? (
+          <p className="notice mt-6">{f.adminEditing(adminEditingFor || t.common.aCook)}</p>
+        ) : (
+        <fieldset className="mt-6">
+          <legend className="label">{f.whoCanSee}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(
+              [
+                { value: "private", title: f.privateTitle, sub: f.privateSub },
+                { value: "public", title: f.publicTitle, sub: f.publicSub },
+              ] as const
+            ).map((option) => (
+              <label
+                key={option.value}
+                className={`panel-quiet flex cursor-pointer items-start gap-3 px-4 py-3 ${
+                  visibility === option.value ? "ring-2 ring-[var(--accent)]" : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="visibility"
+                  value={option.value}
+                  checked={visibility === option.value}
+                  onChange={() => setVisibility(option.value)}
+                  className="mt-1 accent-[var(--accent)]"
+                />
+                <span>
+                  <span className="block text-[14.5px] font-medium">{option.title}</span>
+                  <span className="block text-[13px] text-muted">{option.sub}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        )}
       </section>
 
       {/* ── Ingredients ───────────────────────────────────────────────────── */}
       <section className="card card-pad">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <p className="eyebrow">
-            <span className="numeral">№02</span> Ingredients &amp; quantities
+            <span className="numeral">№02</span> {f.sectionIngredients}
           </p>
           <button type="button" className="btn btn-outline btn-sm" onClick={addRow}>
-            Add ingredient
+            {f.addIngredient}
           </button>
         </div>
 
         <p className="mb-5 text-[13.5px] leading-relaxed text-muted">
-          Leave a quantity blank for “as per taste” — those lines are never scaled. Mark one line as
-          the <strong className="text-ink-2">base ingredient</strong>: it is what the recipe gets
-          re-anchored to when you scale by what you have on hand.
+          {f.ingredientsHint1} <strong className="text-ink-2">{f.baseIngredient}</strong>
+          {f.ingredientsHint2}
         </p>
 
         <div className="flex flex-col gap-3">
@@ -259,7 +367,7 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
             >
               <label
                 className="flex items-center gap-2 text-[12px] text-muted sm:flex-col sm:gap-1 sm:text-[10px]"
-                title="Use this ingredient as the base for scaling"
+                title={f.baseTitle}
               >
                 <input
                   type="radio"
@@ -268,7 +376,7 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                   checked={resolvedBaseKey === row.key}
                   onChange={() => setBaseKey(row.key)}
                 />
-                <span className="uppercase tracking-[0.08em] font-semibold">Base</span>
+                <span className="uppercase tracking-[0.08em] font-semibold">{f.base}</span>
               </label>
 
               <div>
@@ -276,8 +384,8 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                   className="input"
                   value={row.name}
                   onChange={(e) => updateRow(row.key, { name: e.target.value })}
-                  placeholder={index === 0 ? "Flour" : "Ingredient"}
-                  aria-label="Ingredient name"
+                  placeholder={index === 0 ? f.flour : f.ingredient}
+                  aria-label={f.ingredientName}
                 />
               </div>
 
@@ -287,13 +395,13 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                 value={row.quantity}
                 onChange={(e) => updateRow(row.key, { quantity: e.target.value })}
                 placeholder="250"
-                aria-label="Quantity"
+                aria-label={f.quantity}
               />
 
               <UnitSelect
                 value={row.unit}
                 onChange={(unit) => updateRow(row.key, { unit })}
-                ariaLabel="Unit"
+                ariaLabel={f.unit}
               />
 
               <div className="flex items-center gap-1 justify-end">
@@ -302,8 +410,8 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                   className="btn btn-ghost btn-sm btn-icon"
                   onClick={() => moveRow(index, -1)}
                   disabled={index === 0}
-                  aria-label="Move up"
-                  title="Move up"
+                  aria-label={f.moveUp}
+                  title={f.moveUp}
                 >
                   ↑
                 </button>
@@ -312,8 +420,8 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                   className="btn btn-ghost btn-sm btn-icon"
                   onClick={() => moveRow(index, 1)}
                   disabled={index === rows.length - 1}
-                  aria-label="Move down"
-                  title="Move down"
+                  aria-label={f.moveDown}
+                  title={f.moveDown}
                 >
                   ↓
                 </button>
@@ -322,8 +430,8 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                   className="btn btn-ghost btn-sm btn-icon"
                   onClick={() => removeRow(row.key)}
                   disabled={rows.length === 1}
-                  aria-label="Remove ingredient"
-                  title="Remove"
+                  aria-label={f.removeIngredient}
+                  title={f.remove}
                 >
                   ✕
                 </button>
@@ -333,8 +441,8 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                 className="input sm:col-start-2 sm:col-span-4"
                 value={row.note}
                 onChange={(e) => updateRow(row.key, { note: e.target.value })}
-                placeholder="Note — softened, room temperature, 1–1.5%…"
-                aria-label="Note"
+                placeholder={f.ingredientNotePlaceholder}
+                aria-label={f.ingredientNote}
               />
             </div>
           ))}
@@ -345,20 +453,19 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
       <section className="card card-pad">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <p className="eyebrow">
-            <span className="numeral">№03</span> Adding procedure
+            <span className="numeral">№03</span> {f.sectionMethod}
           </p>
           <button
             type="button"
             className="btn btn-outline btn-sm"
             onClick={() => setSteps((prev) => [...prev, ""])}
           >
-            Add step
+            {f.addStep}
           </button>
         </div>
 
         <p className="mb-5 text-[13.5px] leading-relaxed text-muted">
-          One step per box, in the order things go in. Optional, but it is what turns a quantity list
-          into a recipe.
+          {f.methodHint}
         </p>
 
         <ol className="flex flex-col gap-3">
@@ -372,9 +479,9 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                 value={step}
                 onChange={(e) => updateStep(index, e.target.value)}
                 placeholder={
-                  index === 0 ? "Mix the flour, yeast and sugar with the warm milk." : "Next step…"
+                  index === 0 ? f.firstStep : f.nextStep
                 }
-                aria-label={`Step ${index + 1}`}
+                aria-label={f.step(index + 1)}
               />
               <div className="flex shrink-0 flex-col gap-1">
                 <button
@@ -382,8 +489,8 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                   className="btn btn-ghost btn-sm btn-icon"
                   onClick={() => moveStep(index, -1)}
                   disabled={index === 0}
-                  aria-label="Move step up"
-                  title="Move up"
+                  aria-label={f.moveStepUp}
+                  title={f.moveUp}
                 >
                   ↑
                 </button>
@@ -392,8 +499,8 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                   className="btn btn-ghost btn-sm btn-icon"
                   onClick={() => moveStep(index, 1)}
                   disabled={index === steps.length - 1}
-                  aria-label="Move step down"
-                  title="Move down"
+                  aria-label={f.moveStepDown}
+                  title={f.moveDown}
                 >
                   ↓
                 </button>
@@ -401,8 +508,8 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                   type="button"
                   className="btn btn-ghost btn-sm btn-icon"
                   onClick={() => setSteps((prev) => (prev.length === 1 ? [""] : prev.filter((_, i) => i !== index)))}
-                  aria-label="Remove step"
-                  title="Remove"
+                  aria-label={f.removeStep}
+                  title={f.remove}
                 >
                   ✕
                 </button>
@@ -416,10 +523,10 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="btn btn-accent" disabled={busy}>
-          {busy ? "Saving…" : editing ? "Save changes" : "Save recipe"}
+          {busy ? t.common.saving : editing ? f.saveChanges : f.saveRecipe}
         </button>
         <Link href={editing ? `/recipes/${recipe!.id}` : "/recipes"} className="btn btn-outline">
-          Cancel
+          {t.common.cancel}
         </Link>
       </div>
     </form>

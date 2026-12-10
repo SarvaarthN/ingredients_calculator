@@ -49,17 +49,20 @@ export function factorByServings(recipe: Recipe, targetServings: number): number
   return targetServings / recipe.servings;
 }
 
+/** Which problem stopped a scale, so the page can explain it in the reader's language. */
+export type ScaleErrorCode = "pickBase" | "noFixedQty" | "cannotConvert" | "noWeighable" | "needWeightUnit";
+
 /** Section 2 — scale from however much of the base ingredient you actually have. */
 export function factorByBaseIngredient(
   recipe: Recipe,
   ingredientId: string,
   targetQty: number,
   targetUnit: string,
-): { factor: number | null; error?: string } {
+): { factor: number | null; error?: string; code?: ScaleErrorCode } {
   const ing = recipe.ingredients.find((i) => i.id === ingredientId);
-  if (!ing) return { factor: null, error: "Pick a base ingredient." };
+  if (!ing) return { factor: null, error: "Pick a base ingredient.", code: "pickBase" };
   if (ing.quantity === null || ing.quantity <= 0) {
-    return { factor: null, error: `"${ing.name}" has no fixed quantity to scale from.` };
+    return { factor: null, error: `"${ing.name}" has no fixed quantity to scale from.`, code: "noFixedQty" };
   }
   if (!Number.isFinite(targetQty) || targetQty <= 0) return { factor: null };
 
@@ -68,6 +71,7 @@ export function factorByBaseIngredient(
     return {
       factor: null,
       error: `Cannot convert ${targetUnit || "that unit"} to the recipe's ${ing.unit || "count"} for ${ing.name}.`,
+      code: "cannotConvert",
     };
   }
   return { factor: inRecipeUnit / ing.quantity };
@@ -78,17 +82,22 @@ export function factorByYield(
   recipe: Recipe,
   targetQty: number,
   targetUnit: string,
-): { factor: number | null; error?: string; baseGrams: number | null } {
+): { factor: number | null; error?: string; code?: ScaleErrorCode; baseGrams: number | null } {
   const { grams: baseGrams } = recipeTotalGrams(recipe);
   if (baseGrams === null || baseGrams <= 0) {
-    return { factor: null, baseGrams, error: "This recipe has no weighable ingredients to total up." };
+    return {
+      factor: null,
+      baseGrams,
+      error: "This recipe has no weighable ingredients to total up.",
+      code: "noWeighable",
+    };
   }
   if (!Number.isFinite(targetQty) || targetQty <= 0) return { factor: null, baseGrams };
 
   const targetGrams =
     unitKind(targetUnit) === "count" ? null : convert(targetQty, targetUnit, "g", { ingredient: recipe.name });
   if (targetGrams === null) {
-    return { factor: null, baseGrams, error: "Choose a weight or volume unit for the output." };
+    return { factor: null, baseGrams, error: "Choose a weight or volume unit for the output.", code: "needWeightUnit" };
   }
   return { factor: targetGrams / baseGrams, baseGrams };
 }
